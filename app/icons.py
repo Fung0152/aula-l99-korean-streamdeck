@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 
 def fallback(web=False):
-    im = Image.new('RGBA', (64,64), 'white')
+    im = Image.new('RGBA', (64,64), (0,0,0,0))
     d = ImageDraw.Draw(im)
     if web:
         d.ellipse((9,9,55,55), outline='#4079db', width=3)
@@ -44,11 +44,15 @@ def shell_icon(path, size=64):
         if not bitmap or not bits.value:
             return fallback()
         old=g.SelectObject(dc,bitmap)
-        C.memset(bits,255,size*size*4)
-        if not u.DrawIconEx(dc,0,0,info.hIcon,size,size,0,None,3):
-            return fallback()
-        # A white opaque backing also handles icons without an alpha channel.
-        return Image.frombytes('RGB',(size,size),C.string_at(bits,size*size*4),'raw','BGRX').convert('RGBA')
+        # Two mattes recover coverage for both modern alpha icons and legacy
+        # AND-mask icons. Reading DIB alpha alone loses many legacy icons.
+        mattes=[]
+        for background in (0,255):
+            C.memset(bits,background,size*size*4)
+            if not u.DrawIconEx(dc,0,0,info.hIcon,size,size,0,None,3):
+                return fallback()
+            mattes.append(Image.frombytes('RGB',(size,size),C.string_at(bits,size*size*4),'raw','BGRX'))
+        return recover_alpha(*mattes)
     finally:
         if old:g.SelectObject(dc,old)
         if bitmap:g.DeleteObject(bitmap)
@@ -63,7 +67,7 @@ def get_icon(row):
                 raise ValueError('아이콘 이미지는 2500만 화소 이하로 선택해 주세요.')
             image=ImageOps.exif_transpose(image).convert('RGBA')
             image.thumbnail((56,56),Image.Resampling.LANCZOS)
-            result=Image.new('RGBA',(64,64),'white')
+            result=Image.new('RGBA',(64,64),(0,0,0,0))
             result.alpha_composite(image,((64-image.width)//2,(64-image.height)//2))
             return result
     target=row.get('target','').strip().strip('"')
@@ -72,3 +76,16 @@ def get_icon(row):
     if target and Path(target).exists():
         return shell_icon(target)
     return fallback()
+
+
+def recover_alpha(black,white):
+    """Unmatte icon renders without treating white foreground as background."""
+    if black.size!=white.size:raise ValueError('Icon matte sizes differ')
+    pixels=[]
+    for dark,light in zip(black.convert('RGB').getdata(),white.convert('RGB').getdata()):
+        delta=sorted(max(0,min(255,w-b)) for b,w in zip(dark,light))[1]
+        alpha=255-delta
+        rgb=tuple(min(255,round(channel*255/alpha)) for channel in dark) if alpha else (0,0,0)
+        pixels.append((*rgb,alpha))
+    result=Image.new('RGBA',black.size);result.putdata(pixels)
+    return result

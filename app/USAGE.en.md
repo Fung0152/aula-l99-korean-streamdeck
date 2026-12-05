@@ -1,3 +1,18 @@
+### v1.1.0 update
+
+- Fix shortcuts being disabled in 2.4 GHz mode merely because the screen USB device is absent. Re-enter Stream Deck from Home after connecting.
+- Restore the Stream Deck page and shortcuts after wired USB display sleep. This tested prototype is limited to the normal-mode COM4 screen port; other ports do not support automatic restoration.
+- Preserve icon transparency, including Windows shell extraction; enlarge inner icons from 48 to 52 pixels. White pixels baked into an image are retained.
+- Show all 11 rows in a fixed-size window without scrolling; use a green progress bar.
+- Allow vendor-tool photo/GIF/background changes only after validating every fixed-layout range and the known icon region. Write only the icon reservation and independently verify the predicted whole-device CRC afterward.
+
+**Existing users can use the wireless-input fix by replacing only the PC app.** Fully exit the old app, extract the new ZIP to a separate folder, optionally copy the old `data/` folder, and register startup again from the new location. Use Apply icons in USB mode for icon/name changes; Apply firmware is for the initial installation or full recovery.
+
+**Wireless limits:** 2.4 GHz input was confirmed on the user's hardware; Bluetooth is untested. Without USB, the PC cannot detect display sleep or its return to Home. Re-enter Stream Deck after wake, and use Back or Disconnect before ordinary numpad typing. Wireless input with the USB screen still connected may not be distinguished from a wired session. Device updates require USB.
+
+**The Home-background sharing experiment is excluded.** No experimental background patch, device traces or personal settings are distributed. All 24 automated checks passed. The newly generated factory-default release image has not itself undergone another hardware flash test.
+
+
 # AULA L99 setup and usage
 
 ## Download and prepare
@@ -55,7 +70,7 @@ The PC application must remain running, including in the tray. While connected, 
 
 For an icon update: save your changes, close the original updater, turn off the display using Fn+Space in USB mode, then select **아이콘 적용 (Apply icons)** and confirm readiness. Wait through existing-image checks, the 384 KB transfer and full verification. Keep power connected. After the completion message, restart the keyboard; the PC connection resumes automatically.
 
-An unknown baseline is rejected before image data is written. Another layout or vendor-tool media changes can alter that baseline. Do not blindly overwrite content with a full update. A failure during actual writing may require recovery with the original updater; failures are not automatically retried.
+An unknown baseline is rejected before image data is written. Unknown layouts and icon regions are rejected. Vendor-tool media changes are accepted only if all non-media/non-icon ranges match and the current icon region is known; post-write CRC verification covers the preserved media too. Do not blindly overwrite content with a full update. A failure during actual writing may require recovery with the original updater; failures are not automatically retried.
 
 ## Startup, tray and exit
 
@@ -76,4 +91,4 @@ An unknown baseline is rejected before image data is written. Another layout or 
 - CRC or transfer error: read the error and do not repeatedly write. Baseline mismatches stop before writing; an interrupted write may need full recovery.
 - CPU/GPU/weather/humidity readings do not refresh: the real-time telemetry helper is not included in this distribution and is separate from the Stream Deck connection.
 
-Development and tests used one L99 in USB mode, reporting V1.29. Other hardware revisions and wireless mode are unverified. The newly rebuilt factory-default distribution image has not itself undergone another flash test.
+Development and tests used one L99 in USB mode, reporting V1.29. 2.4 GHz input was confirmed in v1.1.0; other hardware revisions and Bluetooth remain unverified. The newly rebuilt factory-default distribution image has not itself undergone another flash test.

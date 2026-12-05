@@ -18,7 +18,7 @@ class Editor(tk.Tk):
         super().__init__()
         self.instance=instance;self.tray=None;self.hidden=False;self.closing=False;self.bridge_generation=0;self.close_dialog=None
         self.title('L99 Stream Deck · 바로가기 편집')
-        self.geometry('1020x900');self.minsize(850,620)
+        self.resizable(False,False)
         self.configure(bg=BG)
         self.bridge=None;self.events=queue.Queue();self.busy=False;self.photos={};self.pending={};self.dirty=False;self.updater_process=None
         try:self.settings=load_settings()
@@ -33,6 +33,9 @@ class Editor(tk.Tk):
         style.configure('Accent.TButton',background='#347dde',foreground='white')
         style.map('Accent.TButton',background=[('active','#4c91ef')])
         style.configure('TEntry',fieldbackground='#11151b',foreground=FG,insertcolor=FG,padding=7,bordercolor='#394354')
+        style.configure('Upload.Horizontal.TProgressbar',background='#32d475',
+                        troughcolor='#10151b',bordercolor='#394354',
+                        lightcolor='#32d475',darkcolor='#32d475',thickness=16)
         top=ttk.Frame(self,padding=(26,20,26,12));top.pack(fill='x')
         ttk.Label(top,text='L99 STREAM DECK',font=('맑은 고딕',19,'bold')).pack(anchor='w')
         ttk.Label(top,text='11개의 바로가기를 나만의 이름과 아이콘으로 설정하세요.',foreground=MUTED).pack(anchor='w',pady=(5,0))
@@ -42,7 +45,7 @@ class Editor(tk.Tk):
         footer=ttk.Frame(self,padding=(26,12,26,18));footer.pack(side='bottom',fill='x')
         self.status=tk.StringVar(value='연결 꺼짐 · 편집한 설정을 저장해 주세요.')
         ttk.Label(footer,textvariable=self.status,foreground=ACCENT,wraplength=940).pack(anchor='w',pady=(0,10))
-        self.progress=ttk.Progressbar(footer,maximum=100,mode='determinate')
+        self.progress=ttk.Progressbar(footer,maximum=100,mode='determinate',style='Upload.Horizontal.TProgressbar')
         self.progress.pack(fill='x',pady=(0,10))
         buttons=ttk.Frame(footer);buttons.pack(fill='x')
         self.connect_button=ttk.Button(buttons,text='연결 켜기',command=self.toggle_bridge);self.connect_button.pack(side='left')
@@ -51,17 +54,13 @@ class Editor(tk.Tk):
         self.apply_button=ttk.Button(buttons,text='펌웨어 적용',style='Accent.TButton',command=self.apply_firmware);self.apply_button.pack(side='right')
         self.icons_button=ttk.Button(buttons,text='아이콘 적용',command=self.apply_icons);self.icons_button.pack(side='right',padx=(0,8))
         area=ttk.Frame(self,padding=(20,0,12,0));area.pack(fill='both',expand=True)
-        canvas=tk.Canvas(area,bg=BG,highlightthickness=0)
-        scrollbar=ttk.Scrollbar(area,orient='vertical',command=canvas.yview)
-        canvas.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
-        content=ttk.Frame(canvas);win=canvas.create_window((0,0),window=content,anchor='nw')
-        content.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
-        canvas.bind('<Configure>',lambda e:canvas.itemconfigure(win,width=e.width))
-        def wheel(e):canvas.yview_scroll(int(-e.delta/120),'units')
-        self.bind('<MouseWheel>',wheel)
+        content=ttk.Frame(area);content.pack(fill='both',expand=True)
         self.rows=[]
         for i,row in enumerate(self.settings):self.add_row(content,i,row)
+        self.update_idletasks()
+        # Fix the window at the complete eleven-row layout, including footer.
+        # Requested height respects the current Windows font/DPI settings.
+        self.geometry(f'1020x{self.winfo_reqheight()}')
         self.protocol('WM_DELETE_WINDOW',self.close)
         self.bind('<Unmap>',self.on_minimize)
         self.tray=desktop.Tray(self.events.put)
@@ -74,7 +73,7 @@ class Editor(tk.Tk):
         card=ttk.Frame(parent,style='Card.TFrame',padding=(12,10));card.pack(fill='x',padx=(4,10),pady=5)
         card.columnconfigure(2,weight=1)
         tk.Label(card,text=f'NUM\n{KEYS[i]}',bg=PANEL,fg=ACCENT,font=('맑은 고딕',11,'bold'),width=5).grid(row=0,column=0,rowspan=2,padx=(0,10))
-        image=tk.Label(card,bg='white',width=64,height=64,bd=0)
+        image=tk.Label(card,bg=PANEL,width=64,height=64,bd=0)
         image.grid(row=0,column=1,rowspan=2,padx=(0,14))
         name=tk.StringVar(value=row['name']);target=tk.StringVar(value=row['target'])
         # Name occupies the original icon-settings position, per the reference.
@@ -171,6 +170,10 @@ class Editor(tk.Tk):
                     continue
                 if kind=='tray_error':self.show_window();messagebox.showerror('트레이 오류',value);continue
                 if kind=='state':
+                    if value=='sleeping':
+                        self.status.set('화면 연결 대기 · 숫자 키패드 해제 · 화면이 깨어나면 스트림덱 복원');continue
+                    if value=='resume_failed':
+                        self.status.set('화면 자동 복원 실패 · 숫자 키패드 해제 · 홈에서 스트림덱으로 다시 진입해 주세요.');continue
                     text={'waiting':'연결 켜짐 · 키보드 홈에서 스트림덱으로 진입해 주세요.','active':'스트림덱 모드 활성화 · 뒤로가기를 누르면 숫자 키패드가 해제됩니다.','stopped':'연결 꺼짐 · 숫자 키패드 예약이 해제됐습니다.'}
                     self.status.set(text[value])
                     if value=='stopped':self.connect_button.configure(text='연결 켜기')

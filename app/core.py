@@ -1,4 +1,4 @@
-"""Local settings and launch targets. No network requests or device writes."""
+"""Local settings, launch targets and the experimental screen-resume bridge."""
 from pathlib import Path
 from urllib.parse import urlsplit
 import json, os, sys, tempfile, threading, time, ctypes as C
@@ -76,6 +76,9 @@ class HotkeyBridge(threading.Thread):
         self.stop_event.set()
 
     def run(self):
+        from screen_resume import ResumeState, screen_present, restore_page
+        resume = ResumeState()
+        next_screen_check = 0
         u = C.WinDLL('user32', use_last_error=True)
         k = C.WinDLL('kernel32', use_last_error=True)
         k.CreateMutexW.argtypes = [C.c_void_p, W.BOOL, W.LPCWSTR]
@@ -117,6 +120,7 @@ class HotkeyBridge(threading.Thread):
                         continue
                     ident = msg.wParam
                     if ident == 2:
+                        resume.enter(screen_present())
                         if not active:
                             try:
                                 for i, vk in enumerate(VKS):
@@ -127,6 +131,7 @@ class HotkeyBridge(threading.Thread):
                             active = True
                         self.on_event(('state', 'active'))
                     elif ident == 3:
+                        resume.cancel()
                         disable()
                         self.on_event(('state', 'waiting'))
                     elif active and 10 <= ident < 21:
@@ -134,6 +139,29 @@ class HotkeyBridge(threading.Thread):
                         if now-last.get(ident, -10) >= .6:
                             last[ident] = now
                             self.on_event(('launch', ident-10))
+                now = time.monotonic()
+                if resume.watch_usb and now >= next_screen_check:
+                    next_screen_check = now + .25
+                    try:
+                        action = resume.observe(screen_present(), active, now)
+                        if action == 'suspend':
+                            disable()
+                            self.on_event(('state', 'sleeping'))
+                        elif action == 'restore':
+                            restore_page()
+                            # Leave time for the experimentally verified page command.
+                            if self.stop_event.wait(.3):break
+                            if not screen_present():continue
+                            try:
+                                for i, vk in enumerate(VKS):register(10+i, vk)
+                            except Exception:
+                                disable();raise
+                            active = True
+                            resume.restored()
+                            self.on_event(('state', 'active'))
+                    except Exception as e:
+                        disable()
+                        self.on_event(('state', 'resume_failed'))
                 self.stop_event.wait(.025)
         except Exception as e:
             self.on_event(('error', str(e)))

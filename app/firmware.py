@@ -13,9 +13,9 @@ def sha(path):
 
 
 def tile(row,icon):
-    im=Image.new('RGBA',(60,69),(0,0,0,255))
-    icon=icon.convert('RGBA').resize((48,48),Image.Resampling.LANCZOS)
-    im.alpha_composite(icon,(6,1))
+    im=Image.new('RGBA',(60,69),(0,0,0,0))
+    icon=icon.convert('RGBA').resize((52,52),Image.Resampling.LANCZOS)
+    im.alpha_composite(icon,(4,0))
     d=ImageDraw.Draw(im)
     label=row['name'].strip() or ('추가' if not row['target'].strip() else '실행')
     from pixel_font import label as draw_label
